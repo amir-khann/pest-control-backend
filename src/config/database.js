@@ -1,11 +1,17 @@
 import 'dotenv/config'
 import mysql from 'mysql2/promise'
 
-const sslEnabled = String(process.env.DB_SSL || '').toLowerCase() === 'true'
+const dbHost = process.env.DB_HOST || '127.0.0.1'
+const dbPort = Number(process.env.DB_PORT || 3306)
+const dbSslRaw = process.env.DB_SSL
+const autoEnableTls = dbHost.includes('tidbcloud.com') || dbPort === 4000
+const sslEnabled = dbSslRaw
+  ? String(dbSslRaw).toLowerCase() === 'true'
+  : autoEnableTls
 
 export const database = mysql.createPool({
-  host: process.env.DB_HOST || '127.0.0.1',
-  port: Number(process.env.DB_PORT || 3306),
+  host: dbHost,
+  port: dbPort,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME || 'pest_control',
