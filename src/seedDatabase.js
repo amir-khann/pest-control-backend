@@ -20,141 +20,470 @@ const connection = await mysql.createConnection({
       }
     : undefined,
   allowPublicKeyRetrieval: true,
-  multipleStatements: true,
 })
 
-const seedSql = `
-INSERT INTO users (id, full_name, email, password_hash, role, account_status) VALUES
-  ('admin-1', 'Nadia Torres', 'admin@rbs.com', 'admin123', 'admin', 'active'),
-  ('tech-1', 'Ahmed Rahman', 'ahmed@rbs.com', 'tech123', 'technician', 'active'),
-  ('tech-2', 'Ali Morgan', 'ali@rbs.com', 'tech123', 'technician', 'active'),
-  ('client-admin-1', 'Morgan Lee', 'client@acme.com', 'client123', 'client_admin', 'active'),
-  ('client-viewer-1', 'Taylor Smith', 'viewer@acme.com', 'viewer123', 'client_viewer', 'active')
-ON DUPLICATE KEY UPDATE
-  full_name = VALUES(full_name),
-  email = VALUES(email),
-  password_hash = VALUES(password_hash),
-  role = VALUES(role),
-  account_status = VALUES(account_status);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-INSERT INTO clients (id, name, code, status) VALUES
-  ('client-a', 'Acme Commercial Group', 'CL-001', 'active'),
-  ('client-b', 'Harbor Properties', 'CL-002', 'active')
-ON DUPLICATE KEY UPDATE
-  name = VALUES(name),
-  code = VALUES(code),
-  status = VALUES(status);
+const runWithRetry = async (sql, params = [], retries = 5) => {
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      return await connection.query(sql, params)
+    } catch (error) {
+      const lockIssue = error?.code === 'ER_LOCK_WAIT_TIMEOUT' || error?.code === 'ER_LOCK_DEADLOCK'
+      if (!lockIssue || attempt === retries) throw error
+      await wait(300 * attempt)
+    }
+  }
+  return null
+}
 
-INSERT INTO sites (id, client_id, name, code, status) VALUES
-  ('site-a', 'client-a', 'Downtown Operations Site', 'SITE-001', 'active'),
-  ('site-b', 'client-b', 'Harbor District Site', 'SITE-002', 'active')
-ON DUPLICATE KEY UPDATE
-  client_id = VALUES(client_id),
-  name = VALUES(name),
-  code = VALUES(code),
-  status = VALUES(status);
+const chunk = (arr, size) => {
+  const out = []
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
+  return out
+}
 
-INSERT INTO buildings (id, client_id, site_id, name, building_code, address, total_floors, status) VALUES
-  ('building-a', 'client-a', 'site-a', 'Building A', 'BA-01', '125 Market Street, Suite 100, New York', 8, 'active'),
-  ('building-b', 'client-b', 'site-b', 'Building B', 'BB-02', '88 Harbor Avenue, Boston', 6, 'active')
-ON DUPLICATE KEY UPDATE
-  client_id = VALUES(client_id),
-  site_id = VALUES(site_id),
-  name = VALUES(name),
-  building_code = VALUES(building_code),
-  address = VALUES(address),
-  total_floors = VALUES(total_floors),
-  status = VALUES(status);
+const users = [
+  ['admin-1', 'Nadia Torres', 'admin@rbs.com', 'admin123', 'admin', 'active'],
+  ['tech-3', 'Muhammad Imran', 'muhammad.imran@rbs.com', 'tech123', 'technician', 'active'],
+  ['tech-4', 'Nur Al Amin', 'nur.al.amin@rbs.com', 'tech123', 'technician', 'active'],
+  ['client-admin-1', 'Morgan Lee', 'client@acme.com', 'client123', 'client_admin', 'active'],
+  ['client-viewer-1', 'Taylor Smith', 'viewer@acme.com', 'viewer123', 'client_viewer', 'active'],
+]
 
-INSERT INTO floors (id, building_id, floor_number, floor_name) VALUES
-  ('floor-1', 'building-a', 1, 'Floor 1'),
-  ('floor-2', 'building-a', 2, 'Floor 2'),
-  ('floor-3', 'building-a', 3, 'Floor 3'),
-  ('floor-4', 'building-a', 4, 'Floor 4'),
-  ('floor-5', 'building-a', 5, 'Floor 5'),
-  ('floor-6', 'building-a', 6, 'Floor 6'),
-  ('floor-7', 'building-a', 7, 'Floor 7'),
-  ('floor-8', 'building-a', 8, 'Floor 8'),
-  ('floor-9', 'building-b', 1, 'Floor 1'),
-  ('floor-10', 'building-b', 2, 'Floor 2'),
-  ('floor-11', 'building-b', 3, 'Floor 3'),
-  ('floor-12', 'building-b', 4, 'Floor 4'),
-  ('floor-13', 'building-b', 5, 'Floor 5'),
-  ('floor-14', 'building-b', 6, 'Floor 6')
-ON DUPLICATE KEY UPDATE
-  building_id = VALUES(building_id),
-  floor_number = VALUES(floor_number),
-  floor_name = VALUES(floor_name);
+const clients = [['client-c', 'Digital City', 'CL-003', 'active']]
+const sites = [['site-c', 'client-c', 'Digital City Main Site', 'SITE-003', 'active']]
 
-INSERT INTO traps (id, building_id, floor_id, rbs_code, type, purpose, target_pest, location, status, capture_result, installation_date) VALUES
-  ('rbs-1', 'building-a', 'floor-1', 'RBS-01', 'Rodent Station', 'Monitor and control pest activity', 'Mice', 'Floor 1', 'active', 'No capture', '2024-01-15'),
-  ('rbs-2', 'building-a', 'floor-1', 'RBS-02', 'Insect Monitor', 'Monitor and control pest activity', 'Rodents and insects', 'Floor 1', 'active', 'Captured', '2024-01-15'),
-  ('rbs-3', 'building-a', 'floor-2', 'RBS-03', 'Insect Monitor', 'Monitor and control pest activity', 'Rodents and insects', 'Floor 2', 'active', 'No capture', '2024-01-15')
-ON DUPLICATE KEY UPDATE
-  building_id = VALUES(building_id),
-  floor_id = VALUES(floor_id),
-  type = VALUES(type),
-  purpose = VALUES(purpose),
-  target_pest = VALUES(target_pest),
-  location = VALUES(location),
-  status = VALUES(status),
-  capture_result = VALUES(capture_result),
-  installation_date = VALUES(installation_date);
+const digitalCityRows = [
+  { buildingCode: 'WH-01-04', floorName: 'GF' },
+  { buildingCode: 'WH-01-04', floorName: 'B1' },
+  { buildingCode: 'WH-01-04', floorName: 'B2' },
+  { buildingCode: 'WH-01-04', floorName: 'B3' },
+  { buildingCode: 'WH-01-04', floorName: 'B4' },
+  { buildingCode: 'CU-01', floorName: 'GF' },
+  { buildingCode: 'CU-01', floorName: 'B1' },
+  { buildingCode: 'CU-01', floorName: 'B2' },
+  { buildingCode: 'RD-01', floorName: 'GF' },
+  { buildingCode: 'RD-01', floorName: 'B1' },
+  { buildingCode: 'RD-01', floorName: 'B2' },
+  { buildingCode: 'RD-02', floorName: 'GF' },
+  { buildingCode: 'RD-02', floorName: 'B1' },
+  { buildingCode: 'RD-02', floorName: 'B2' },
+  { buildingCode: 'RD-03', floorName: 'GF' },
+  { buildingCode: 'RD-03', floorName: 'B1' },
+  { buildingCode: 'RD-03', floorName: 'B2' },
+  { buildingCode: 'RD-03', floorName: 'B3' },
+  { buildingCode: 'RD-03', floorName: 'B4' },
+  { buildingCode: 'RD-04', floorName: 'GF' },
+  { buildingCode: 'RD-04', floorName: 'B1' },
+  { buildingCode: 'RD-04', floorName: 'B2' },
+  { buildingCode: 'RD-04', floorName: 'B3' },
+  { buildingCode: 'RD-04', floorName: 'B4' },
+  { buildingCode: 'IT-01', floorName: 'GF' },
+  { buildingCode: 'IT-01', floorName: 'B1' },
+  { buildingCode: 'IT-01', floorName: 'B2' },
+  { buildingCode: 'IT-01', floorName: 'B3' },
+  { buildingCode: 'IT-02', floorName: 'GF' },
+  { buildingCode: 'IT-02', floorName: 'B1' },
+  { buildingCode: 'IT-02', floorName: 'B2' },
+  { buildingCode: 'IT-02', floorName: 'B3' },
+  { buildingCode: 'KB-04', floorName: 'B1' },
+  { buildingCode: 'KB-05', floorName: 'B1' },
+  { buildingCode: 'KB-06', floorName: 'B1' },
+  { buildingCode: 'KB-06', floorName: 'B2' },
+  { buildingCode: 'CS-01', floorName: 'GF' },
+  { buildingCode: 'CS-01', floorName: 'B1' },
+  { buildingCode: 'CS-01', floorName: 'B2' },
+  { buildingCode: 'IN-01', floorName: 'GF' },
+  { buildingCode: 'IN-01', floorName: 'B1' },
+  { buildingCode: 'IN-01', floorName: 'B2' },
+  { buildingCode: 'HC-01', floorName: 'GF' },
+  { buildingCode: 'HC-01', floorName: 'B1' },
+  { buildingCode: 'HC-01', floorName: 'B2' },
+  { buildingCode: 'PK-01', floorName: 'GF' },
+  { buildingCode: 'PK-01', floorName: 'B1' },
+  { buildingCode: 'PK-01', floorName: 'B2' },
+  { buildingCode: 'PK-01', floorName: 'B3' },
+  { buildingCode: 'PK-01', floorName: 'F1' },
+  { buildingCode: 'PK-01', floorName: 'F2' },
+  { buildingCode: 'PK-01', floorName: 'F3' },
+  { buildingCode: 'PK-01', floorName: 'F4' },
+  { buildingCode: 'MU-01', floorName: 'GF' },
+  { buildingCode: 'MU-01', floorName: 'B1' },
+  { buildingCode: 'MU-01', floorName: 'B2' },
+  { buildingCode: 'MU-01', floorName: 'B3' },
+  { buildingCode: 'MU-01', floorName: 'B4' },
+  { buildingCode: 'MU-01', floorName: 'B5' },
+  { buildingCode: 'MU-02', floorName: 'GF' },
+  { buildingCode: 'MU-02', floorName: 'B1' },
+  { buildingCode: 'MU-02', floorName: 'B2' },
+  { buildingCode: 'MU-02', floorName: 'B3' },
+  { buildingCode: 'MU-02', floorName: 'B4' },
+  { buildingCode: 'MU-02', floorName: 'B5' },
+  { buildingCode: 'MU-03', floorName: 'GF' },
+  { buildingCode: 'MU-03', floorName: 'B1' },
+  { buildingCode: 'MU-03', floorName: 'B2' },
+  { buildingCode: 'MU-03', floorName: 'B3' },
+  { buildingCode: 'MU-03', floorName: 'B4' },
+  { buildingCode: 'MU-03', floorName: 'B5' },
+  { buildingCode: 'MU-04', floorName: 'GF' },
+  { buildingCode: 'MU-04', floorName: 'B1' },
+  { buildingCode: 'MU-04', floorName: 'B2' },
+  { buildingCode: 'MU-04', floorName: 'B3' },
+  { buildingCode: 'MU-04', floorName: 'B4' },
+  { buildingCode: 'MU-04', floorName: 'B5' },
+  { buildingCode: 'Gate-01', floorName: 'GF' },
+  { buildingCode: 'Gate-02', floorName: 'GF' },
+  { buildingCode: 'Gate-03', floorName: 'GF' },
+  { buildingCode: 'Gate-04', floorName: 'GF' },
+  { buildingCode: 'Gate-05', floorName: 'GF' },
+  { buildingCode: 'Gate-06', floorName: 'GF' },
+  { buildingCode: 'Gate-07', floorName: 'GF' },
+  { buildingCode: 'ST-01/Envac', floorName: 'GF' },
+  { buildingCode: 'MWCp', floorName: 'GF' },
+  { buildingCode: 'SF-01', floorName: 'GF' },
+  { buildingCode: 'M40-01', floorName: 'GF' },
+  { buildingCode: 'RE-01', floorName: 'GF' },
+  { buildingCode: 'RE-02', floorName: 'GF' },
+  { buildingCode: 'SDWA LLC', floorName: 'GF' },
+]
 
-INSERT INTO inspections (id, building_id, floor_id, trap_id, technician_id, inspection_date, inspection_time, poison_type, poison_brand, treatment_status, cleaning_status, bait_condition, rodent_activity, observations, next_inspection_date, status) VALUES
-  ('insp-1', 'building-a', 'floor-1', 'rbs-1', 'tech-1', '2026-11-18', '09:00:00', 'Rodenticide A', 'BaitMax Pro', 'Completed', 'Cleaned', 'Good', 'No', 'No rodent traces observed.', '2026-12-18', 'Submitted'),
-  ('insp-2', 'building-a', 'floor-1', 'rbs-2', 'tech-2', '2026-11-15', '10:15:00', 'Rodenticide B', 'Guardline Plus', 'Pending', 'Not Cleaned', 'Consumed', 'Yes', 'Bait consumed and follow-up required.', '2026-11-29', 'Submitted')
-ON DUPLICATE KEY UPDATE
-  building_id = VALUES(building_id),
-  floor_id = VALUES(floor_id),
-  trap_id = VALUES(trap_id),
-  technician_id = VALUES(technician_id),
-  inspection_date = VALUES(inspection_date),
-  inspection_time = VALUES(inspection_time),
-  poison_type = VALUES(poison_type),
-  poison_brand = VALUES(poison_brand),
-  treatment_status = VALUES(treatment_status),
-  cleaning_status = VALUES(cleaning_status),
-  bait_condition = VALUES(bait_condition),
-  rodent_activity = VALUES(rodent_activity),
-  observations = VALUES(observations),
-  next_inspection_date = VALUES(next_inspection_date),
-  status = VALUES(status);
+// Sheet totals from attachment.
+const deviceTotals = {
+  RBS: 754,
+  MMU: 105,
+  MMT: 6,
+  CAT: 15,
+  BIRD: 5,
+  EFK: 11,
+  SNAKE: 47,
+}
 
-INSERT INTO tasks (id, title, building_id, trap_id, technician_id, scheduled_date, status, notes) VALUES
-  ('task-1', 'Monthly RBS inspection', 'building-a', 'rbs-1', 'tech-1', '2026-12-16', 'Planned', 'Routine monthly inspection.'),
-  ('task-2', 'Replace consumed bait', 'building-a', 'rbs-2', 'tech-2', '2026-12-15', 'In Progress', 'Rodent activity reported.')
-ON DUPLICATE KEY UPDATE
-  title = VALUES(title),
-  building_id = VALUES(building_id),
-  trap_id = VALUES(trap_id),
-  technician_id = VALUES(technician_id),
-  scheduled_date = VALUES(scheduled_date),
-  status = VALUES(status),
-  notes = VALUES(notes);
+const deviceCatalog = {
+  RBS: {
+    codePrefix: 'RBS',
+    type: 'Rodent Station',
+    purpose: 'Monitor and control pest activity',
+    targetPest: 'Rodents',
+  },
+  MMU: {
+    codePrefix: 'MMU',
+    type: 'Mechanical Mouse Unit',
+    purpose: 'Mechanical control point',
+    targetPest: 'Mice',
+  },
+  MMT: {
+    codePrefix: 'MMT',
+    type: 'Mechanical Mouse Trap',
+    purpose: 'Mechanical control point',
+    targetPest: 'Mice',
+  },
+  CAT: {
+    codePrefix: 'CAT',
+    type: 'Cat Cage',
+    purpose: 'Capture monitoring',
+    targetPest: 'Rodents',
+  },
+  BIRD: {
+    codePrefix: 'BIRD',
+    type: 'Bird Cage',
+    purpose: 'Bird control point',
+    targetPest: 'Birds',
+  },
+  EFK: {
+    codePrefix: 'EFK',
+    type: 'EFK',
+    purpose: 'Insect light trap',
+    targetPest: 'Flying insects',
+  },
+  SNAKE: {
+    codePrefix: 'SPP',
+    type: 'Snake PVC Pipe',
+    purpose: 'Snake movement monitoring',
+    targetPest: 'Snakes',
+  },
+}
 
-INSERT IGNORE INTO user_building_assignments (user_id, building_id) VALUES
-  ('admin-1', 'building-a'),
-  ('admin-1', 'building-b'),
-  ('tech-1', 'building-a'),
-  ('tech-2', 'building-a'),
-  ('tech-2', 'building-b'),
-  ('client-admin-1', 'building-a'),
-  ('client-viewer-1', 'building-a');
+const slugify = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
-INSERT IGNORE INTO user_client_assignments (user_id, client_id) VALUES
-  ('admin-1', 'client-a'),
-  ('admin-1', 'client-b'),
-  ('tech-1', 'client-a'),
-  ('tech-2', 'client-a'),
-  ('tech-2', 'client-b'),
-  ('client-admin-1', 'client-a'),
-  ('client-viewer-1', 'client-a');
-`
+const parseFloorNumber = (floorName) => {
+  const upper = floorName.toUpperCase()
+  if (upper === 'GF') return 0
+  if (/^B\d+$/.test(upper)) return -Number(upper.slice(1))
+  if (/^F\d+$/.test(upper)) return Number(upper.slice(1))
+  return 0
+}
+
+const toRecordRows = (rows) => rows.map((row) => ({
+  ...row,
+  buildingSlug: slugify(row.buildingCode),
+  floorSlug: slugify(row.floorName),
+  counts: {
+    RBS: 0,
+    MMU: 0,
+    MMT: 0,
+    CAT: 0,
+    BIRD: 0,
+    EFK: 0,
+    SNAKE: 0,
+  },
+}))
+
+const distributeCounts = (records, key, total) => {
+  for (let i = 0; i < total; i += 1) {
+    const index = i % records.length
+    records[index].counts[key] += 1
+  }
+}
+
+const buildDigitalCitySeedData = () => {
+  const records = toRecordRows(digitalCityRows)
+
+  distributeCounts(records, 'RBS', deviceTotals.RBS)
+  distributeCounts(records, 'MMU', deviceTotals.MMU)
+  distributeCounts(records, 'MMT', deviceTotals.MMT)
+  distributeCounts(records, 'CAT', deviceTotals.CAT)
+  distributeCounts(records, 'BIRD', deviceTotals.BIRD)
+  distributeCounts(records, 'EFK', deviceTotals.EFK)
+  distributeCounts(records, 'SNAKE', deviceTotals.SNAKE)
+
+  const buildingMap = new Map()
+  const floorMap = new Map()
+
+  for (const row of records) {
+    const buildingId = `building-dc-${row.buildingSlug}`
+    if (!buildingMap.has(buildingId)) {
+      buildingMap.set(buildingId, {
+        id: buildingId,
+        clientId: 'client-c',
+        siteId: 'site-c',
+        name: row.buildingCode,
+        buildingCode: row.buildingCode,
+        address: 'Digital City',
+        totalFloors: 0,
+        status: 'active',
+      })
+    }
+
+    const floorId = `floor-${row.buildingSlug}-${row.floorSlug}`
+    if (!floorMap.has(floorId)) {
+      floorMap.set(floorId, {
+        id: floorId,
+        buildingId,
+        floorNumber: parseFloorNumber(row.floorName),
+        floorName: row.floorName,
+        counts: row.counts,
+      })
+      buildingMap.get(buildingId).totalFloors += 1
+    }
+  }
+
+  const buildings = Array.from(buildingMap.values())
+  const floors = Array.from(floorMap.values())
+
+  const traps = []
+  let trapIdCounter = 1
+  const perTypeCodeCounter = {
+    RBS: 1,
+    MMU: 1,
+    MMT: 1,
+    CAT: 1,
+    BIRD: 1,
+    EFK: 1,
+    SNAKE: 1,
+  }
+
+  for (const floor of floors) {
+    for (const [deviceKey, count] of Object.entries(floor.counts)) {
+      if (!count) continue
+      const device = deviceCatalog[deviceKey]
+      for (let i = 0; i < count; i += 1) {
+        const codeNumber = String(perTypeCodeCounter[deviceKey]).padStart(4, '0')
+        perTypeCodeCounter[deviceKey] += 1
+
+        traps.push({
+          id: `dc-trap-${String(trapIdCounter).padStart(5, '0')}`,
+          buildingId: floor.buildingId,
+          floorId: floor.id,
+          rbsCode: `${device.codePrefix}-${codeNumber}`,
+          type: device.type,
+          purpose: device.purpose,
+          targetPest: device.targetPest,
+          location: floor.floorName,
+          status: 'active',
+          captureResult: 'No capture',
+          installationDate: '2026-12-01',
+        })
+
+        trapIdCounter += 1
+      }
+    }
+  }
+
+  return { buildings, floors, traps }
+}
 
 try {
-  await connection.query(seedSql)
+  console.log('Seeding: cleanup old records...')
+  await runWithRetry('DELETE FROM tasks WHERE trap_id LIKE "rbs-%" OR trap_id LIKE "dc-trap-%"')
+  await runWithRetry('DELETE FROM inspections WHERE trap_id LIKE "rbs-%" OR trap_id LIKE "dc-trap-%"')
+  await runWithRetry('DELETE FROM user_building_assignments WHERE user_id IN ("tech-1", "tech-2")')
+  await runWithRetry('DELETE FROM user_client_assignments WHERE user_id IN ("tech-1", "tech-2")')
+  await runWithRetry('DELETE FROM traps WHERE id LIKE "rbs-%" OR id LIKE "dc-trap-%"')
+  await runWithRetry('DELETE FROM floors WHERE building_id IN ("building-a", "building-b") OR building_id LIKE "building-dc-%"')
+  await runWithRetry('DELETE FROM buildings WHERE id IN ("building-a", "building-b") OR id LIKE "building-dc-%"')
+  await runWithRetry('DELETE FROM sites WHERE id IN ("site-a", "site-b")')
+  await runWithRetry('DELETE FROM clients WHERE id IN ("client-a", "client-b")')
+  await runWithRetry('DELETE FROM users WHERE id IN ("tech-1", "tech-2")')
+
+  console.log('Seeding: users/clients/sites...')
+  for (const user of users) {
+    await runWithRetry(
+      `INSERT INTO users (id, full_name, email, password_hash, role, account_status)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         full_name = VALUES(full_name),
+         email = VALUES(email),
+         password_hash = VALUES(password_hash),
+         role = VALUES(role),
+         account_status = VALUES(account_status)`,
+      user,
+    )
+  }
+
+  for (const client of clients) {
+    await runWithRetry(
+      `INSERT INTO clients (id, name, code, status)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         name = VALUES(name),
+         code = VALUES(code),
+         status = VALUES(status)`,
+      client,
+    )
+  }
+
+  for (const site of sites) {
+    await runWithRetry(
+      `INSERT INTO sites (id, client_id, name, code, status)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         client_id = VALUES(client_id),
+         name = VALUES(name),
+         code = VALUES(code),
+         status = VALUES(status)`,
+      site,
+    )
+  }
+
+  const { buildings, floors, traps } = buildDigitalCitySeedData()
+  console.log(`Seeding: buildings=${buildings.length}, floors=${floors.length}, devices=${traps.length}`)
+
+  for (const building of buildings) {
+    await runWithRetry(
+      `INSERT INTO buildings (id, client_id, site_id, name, building_code, address, total_floors, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         client_id = VALUES(client_id),
+         site_id = VALUES(site_id),
+         name = VALUES(name),
+         building_code = VALUES(building_code),
+         address = VALUES(address),
+         total_floors = VALUES(total_floors),
+         status = VALUES(status)`,
+      [
+        building.id,
+        building.clientId,
+        building.siteId,
+        building.name,
+        building.buildingCode,
+        building.address,
+        building.totalFloors,
+        building.status,
+      ],
+    )
+  }
+
+  for (const floor of floors) {
+    await runWithRetry(
+      `INSERT INTO floors (id, building_id, floor_number, floor_name)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         building_id = VALUES(building_id),
+         floor_number = VALUES(floor_number),
+         floor_name = VALUES(floor_name)`,
+      [floor.id, floor.buildingId, floor.floorNumber, floor.floorName],
+    )
+  }
+
+  console.log('Seeding: inserting devices in batches...')
+  for (const [batchIndex, trapBatch] of chunk(traps, 150).entries()) {
+    const valuesSql = trapBatch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+    const params = trapBatch.flatMap((trap) => [
+      trap.id,
+      trap.buildingId,
+      trap.floorId,
+      trap.rbsCode,
+      trap.type,
+      trap.purpose,
+      trap.targetPest,
+      trap.location,
+      trap.status,
+      trap.captureResult,
+      trap.installationDate,
+    ])
+
+    await runWithRetry(
+      `INSERT INTO traps
+       (id, building_id, floor_id, rbs_code, type, purpose, target_pest, location, status, capture_result, installation_date)
+       VALUES ${valuesSql}
+       ON DUPLICATE KEY UPDATE
+         building_id = VALUES(building_id),
+         floor_id = VALUES(floor_id),
+         rbs_code = VALUES(rbs_code),
+         type = VALUES(type),
+         purpose = VALUES(purpose),
+         target_pest = VALUES(target_pest),
+         location = VALUES(location),
+         status = VALUES(status),
+         capture_result = VALUES(capture_result),
+         installation_date = VALUES(installation_date)`,
+      params,
+    )
+
+    console.log(`Seeding: device batch ${batchIndex + 1}/${Math.ceil(traps.length / 150)} inserted`) 
+  }
+
+  console.log('Seeding: refreshing assignments...')
+  await runWithRetry('DELETE FROM user_building_assignments')
+  await runWithRetry('DELETE FROM user_client_assignments')
+
+  await runWithRetry(
+    `INSERT IGNORE INTO user_building_assignments (user_id, building_id)
+     SELECT u.id, b.id
+     FROM users u
+     JOIN buildings b
+     WHERE u.role IN ('technician', 'admin')`,
+  )
+
+  await runWithRetry(
+    `INSERT IGNORE INTO user_building_assignments (user_id, building_id)
+     VALUES ('client-admin-1', ?), ('client-viewer-1', ?)`,
+    [buildings[0]?.id || 'building-dc-wh-01-04', buildings[0]?.id || 'building-dc-wh-01-04'],
+  )
+
+  await runWithRetry(
+    `INSERT IGNORE INTO user_client_assignments (user_id, client_id)
+     SELECT u.id, c.id
+     FROM users u
+     JOIN clients c
+     WHERE c.id = 'client-c' AND u.role IN ('technician', 'admin', 'client_admin', 'client_viewer')`,
+  )
+
   console.log('MySQL seed data inserted successfully.')
+  console.log(`Digital City seed summary -> Buildings: ${buildings.length}, Floors: ${floors.length}, Device points: ${traps.length}`)
+} catch (error) {
+  throw error
 } finally {
   await connection.end()
 }
