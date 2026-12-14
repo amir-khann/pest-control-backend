@@ -1,7 +1,7 @@
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'Pest Control API',
+    title: 'Halasco API',
     version: '1.0.0',
     description: 'REST API for pest control operations (auth, clients, sites, buildings, traps, inspections, tasks, floor plans, users, reports).',
   },

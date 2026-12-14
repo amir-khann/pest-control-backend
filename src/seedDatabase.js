@@ -44,9 +44,9 @@ const chunk = (arr, size) => {
 }
 
 const users = [
-  ['admin-1', 'Nadia Torres', 'admin@rbs.com', 'admin123', 'admin', 'active'],
-  ['tech-3', 'Muhammad Imran', 'muhammad.imran@rbs.com', 'tech123', 'technician', 'active'],
-  ['tech-4', 'Nur Al Amin', 'nur.al.amin@rbs.com', 'tech123', 'technician', 'active'],
+  ['admin-1', 'Nadia Torres', 'admin@halasco.com', 'admin123', 'admin', 'active'],
+  ['tech-3', 'Muhammad Imran', 'muhammad.imran@halasco.com', 'tech123', 'technician', 'active'],
+  ['tech-4', 'Nur Al Amin', 'nur.al.amin@halasco.com', 'tech123', 'technician', 'active'],
   ['client-admin-1', 'Morgan Lee', 'client@acme.com', 'client123', 'client_admin', 'active'],
   ['client-viewer-1', 'Taylor Smith', 'viewer@acme.com', 'viewer123', 'client_viewer', 'active'],
 ]
@@ -468,8 +468,10 @@ try {
 
   await runWithRetry(
     `INSERT IGNORE INTO user_building_assignments (user_id, building_id)
-     VALUES ('client-admin-1', ?), ('client-viewer-1', ?)`,
-    [buildings[0]?.id || 'building-dc-wh-01-04', buildings[0]?.id || 'building-dc-wh-01-04'],
+     SELECT u.id, b.id
+     FROM users u
+     JOIN buildings b ON b.client_id = 'client-c'
+     WHERE u.role IN ('client_admin', 'client_viewer')`,
   )
 
   await runWithRetry(

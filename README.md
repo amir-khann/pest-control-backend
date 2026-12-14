@@ -1,4 +1,4 @@
-# Pest Control Backend API
+# Halasco Backend API
 
 Standalone Express + MySQL backend for the pest-control frontend.
 
@@ -42,8 +42,8 @@ If connection fails with access denied, add your machine IP in TiDB Cloud Truste
 
 ## Demo credentials
 
-- Admin: `admin@rbs.com` / `admin123`
-- Technician: `ahmed@rbs.com` / `tech123`
+- Admin: `admin@halasco.com` / `admin123`
+- Technician: `muhammad.imran@halasco.com` / `tech123`
 - Client Admin: `client@acme.com` / `client123`
 - Client Viewer: `viewer@acme.com` / `viewer123`
 

@@ -138,16 +138,40 @@ const getUserById = async (id) => {
   return { ...user, ...assignments }
 }
 
-const buildClientScopeClause = (user, columnName) => {
-  if (!isClientRole(user.role)) return { clause: '', params: [] }
+const buildClientBuildingCondition = (user, buildingColumn) => {
+  if (!isClientRole(user.role)) return { condition: '', params: [] }
 
-  const assigned = user.assignedBuildings || []
-  if (!assigned.length) return { clause: ' WHERE 1=0', params: [] }
+  const assignedBuildings = user.assignedBuildings || []
+  const assignedClients = user.assignedClients || []
+
+  if (!assignedBuildings.length && !assignedClients.length) {
+    return { condition: '1=0', params: [] }
+  }
+
+  if (assignedBuildings.length && assignedClients.length) {
+    return {
+      condition: `(${buildingColumn} IN (${placeholders(assignedBuildings)}) OR ${buildingColumn} IN (SELECT id FROM buildings WHERE client_id IN (${placeholders(assignedClients)})))`,
+      params: [...assignedBuildings, ...assignedClients],
+    }
+  }
+
+  if (assignedBuildings.length) {
+    return {
+      condition: `${buildingColumn} IN (${placeholders(assignedBuildings)})`,
+      params: assignedBuildings,
+    }
+  }
 
   return {
-    clause: ` WHERE ${columnName} IN (${placeholders(assigned)})`,
-    params: assigned,
+    condition: `${buildingColumn} IN (SELECT id FROM buildings WHERE client_id IN (${placeholders(assignedClients)}))`,
+    params: assignedClients,
   }
+}
+
+const buildClientScopeClause = (user, buildingColumn) => {
+  const scope = buildClientBuildingCondition(user, buildingColumn)
+  if (!scope.condition) return { clause: '', params: [] }
+  return { clause: ` WHERE ${scope.condition}`, params: scope.params }
 }
 
 apiRouter.post('/auth/login', async (req, res) => {
@@ -472,11 +496,10 @@ apiRouter.get('/floors', async (req, res) => {
     params.push(buildingId)
   }
 
-  if (isClientRole(req.user.role)) {
-    const assigned = req.user.assignedBuildings || []
-    if (!assigned.length) return res.json([])
-    conditions.push(`building_id IN (${placeholders(assigned)})`)
-    params.push(...assigned)
+  const clientScope = buildClientBuildingCondition(req.user, 'building_id')
+  if (clientScope.condition) {
+    conditions.push(clientScope.condition)
+    params.push(...clientScope.params)
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -507,11 +530,10 @@ apiRouter.get('/traps', async (req, res) => {
     params.push(term, term)
   }
 
-  if (isClientRole(req.user.role)) {
-    const assigned = req.user.assignedBuildings || []
-    if (!assigned.length) return res.json([])
-    conditions.push(`building_id IN (${placeholders(assigned)})`)
-    params.push(...assigned)
+  const clientScope = buildClientBuildingCondition(req.user, 'building_id')
+  if (clientScope.condition) {
+    conditions.push(clientScope.condition)
+    params.push(...clientScope.params)
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -653,11 +675,10 @@ apiRouter.get('/inspections', async (req, res) => {
     params.push(status)
   }
 
-  if (isClientRole(req.user.role)) {
-    const assigned = req.user.assignedBuildings || []
-    if (!assigned.length) return res.json([])
-    conditions.push(`i.building_id IN (${placeholders(assigned)})`)
-    params.push(...assigned)
+  const clientScope = buildClientBuildingCondition(req.user, 'i.building_id')
+  if (clientScope.condition) {
+    conditions.push(clientScope.condition)
+    params.push(...clientScope.params)
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -766,11 +787,10 @@ apiRouter.get('/tasks', async (req, res) => {
   const conditions = []
   const params = []
 
-  if (isClientRole(req.user.role)) {
-    const assigned = req.user.assignedBuildings || []
-    if (!assigned.length) return res.json([])
-    conditions.push(`t.building_id IN (${placeholders(assigned)})`)
-    params.push(...assigned)
+  const clientScope = buildClientBuildingCondition(req.user, 't.building_id')
+  if (clientScope.condition) {
+    conditions.push(clientScope.condition)
+    params.push(...clientScope.params)
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -868,11 +888,10 @@ apiRouter.get('/floor-plans', async (req, res) => {
     params.push(buildingId)
   }
 
-  if (isClientRole(req.user.role)) {
-    const assigned = req.user.assignedBuildings || []
-    if (!assigned.length) return res.json([])
-    conditions.push(`fp.building_id IN (${placeholders(assigned)})`)
-    params.push(...assigned)
+  const clientScope = buildClientBuildingCondition(req.user, 'fp.building_id')
+  if (clientScope.condition) {
+    conditions.push(clientScope.condition)
+    params.push(...clientScope.params)
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
