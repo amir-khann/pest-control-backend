@@ -623,7 +623,7 @@ apiRouter.post('/traps/:id/qr', async (req, res, next) => {
 
     const trap = rows[0]
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173'
-    const dataUrl = await QRCode.toDataURL(`${frontendUrl}/rbs/${trap.id}`, { width: 320, margin: 2 })
+    const dataUrl = await QRCode.toDataURL(`${frontendUrl}/new-inspection?rbsId=${encodeURIComponent(trap.id)}`, { width: 320, margin: 2 })
 
     res.json({ trapId: trap.id, rbsCode: trap.rbs_code, qrCode: dataUrl })
   } catch (error) {
