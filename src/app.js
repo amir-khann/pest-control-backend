@@ -7,7 +7,7 @@ import { openApiSpec } from './docs/openapi.js'
 
 export const app = express()
 
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173,https://pest-control-frontend-gamma.vercel.app')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean)
