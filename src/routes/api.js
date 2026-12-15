@@ -329,6 +329,12 @@ apiRouter.patch('/clients/:id', authorize('admin'), async (req, res) => {
   res.json(mapClient(rows[0]))
 })
 
+apiRouter.delete('/clients/:id', authorize('admin'), async (req, res) => {
+  const [result] = await database.query('DELETE FROM clients WHERE id = ?', [req.params.id])
+  if (result.affectedRows === 0) return res.status(404).json({ message: 'Client not found.' })
+  res.status(204).end()
+})
+
 apiRouter.get('/sites', async (req, res) => {
   const [rows] = await database.query('SELECT * FROM sites ORDER BY created_at DESC')
   res.json(rows.map(mapSite))
@@ -1165,6 +1171,72 @@ apiRouter.post('/users', authorize('admin'), async (req, res) => {
     role: payload.role,
     account_status: payload.accountStatus,
   }, payload.assignedBuildings, payload.assignedClients))
+})
+
+apiRouter.patch('/users/:id', authorize('admin'), async (req, res) => {
+  const connection = await database.getConnection()
+  try {
+    await connection.beginTransaction()
+
+    const updates = []
+    const params = []
+    const mapField = {
+      fullName: 'full_name',
+      email: 'email',
+      password: 'password_hash',
+      role: 'role',
+      accountStatus: 'account_status',
+    }
+
+    for (const [inputField, dbField] of Object.entries(mapField)) {
+      if (req.body[inputField] !== undefined) {
+        updates.push(`${dbField} = ?`)
+        params.push(req.body[inputField])
+      }
+    }
+
+    if (updates.length) {
+      params.push(req.params.id)
+      const [result] = await connection.query(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, params)
+      if (result.affectedRows === 0) {
+        await connection.rollback()
+        return res.status(404).json({ message: 'User not found.' })
+      }
+    }
+
+    if (req.body.assignedBuildings !== undefined) {
+      await connection.query('DELETE FROM user_building_assignments WHERE user_id = ?', [req.params.id])
+      for (const buildingId of req.body.assignedBuildings) {
+        await connection.query('INSERT INTO user_building_assignments (user_id, building_id) VALUES (?, ?)', [req.params.id, buildingId])
+      }
+    }
+
+    if (req.body.assignedClients !== undefined) {
+      await connection.query('DELETE FROM user_client_assignments WHERE user_id = ?', [req.params.id])
+      for (const clientId of req.body.assignedClients) {
+        await connection.query('INSERT INTO user_client_assignments (user_id, client_id) VALUES (?, ?)', [req.params.id, clientId])
+      }
+    }
+
+    await connection.commit()
+
+    const [rows] = await database.query('SELECT * FROM users WHERE id = ? LIMIT 1', [req.params.id])
+    if (!rows.length) return res.status(404).json({ message: 'User not found.' })
+    const [buildingAssignments] = await database.query('SELECT building_id FROM user_building_assignments WHERE user_id = ?', [req.params.id])
+    const [clientAssignments] = await database.query('SELECT client_id FROM user_client_assignments WHERE user_id = ?', [req.params.id])
+    res.json(mapUser(rows[0], buildingAssignments.map((row) => row.building_id), clientAssignments.map((row) => row.client_id)))
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
+})
+
+apiRouter.delete('/users/:id', authorize('admin'), async (req, res) => {
+  const [result] = await database.query('DELETE FROM users WHERE id = ?', [req.params.id])
+  if (result.affectedRows === 0) return res.status(404).json({ message: 'User not found.' })
+  res.status(204).end()
 })
 
 apiRouter.get('/reports/summary', async (req, res) => {
