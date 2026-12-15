@@ -66,6 +66,7 @@ const mapTrap = (row) => ({
 
 const mapInspection = (row) => ({
   id: row.id,
+  floorInspectionId: /^(floor-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i.exec(row.id)?.[1] || null,
   buildingId: row.building_id,
   floorId: row.floor_id,
   rbsId: row.trap_id,
@@ -659,6 +660,8 @@ apiRouter.get('/inspections', async (req, res) => {
   const conditions = []
   const params = []
 
+  if (isClientRole(req.user.role)) conditions.push("i.status = 'Submitted'")
+
   if (buildingId) {
     conditions.push('i.building_id = ?')
     params.push(buildingId)
@@ -775,10 +778,11 @@ apiRouter.post('/inspections/floor', authorize('admin', 'technician'), async (re
   const technicianId = req.user.id
   const connection = await database.getConnection()
   const createdIds = []
+  const floorInspectionId = `floor-${randomUUID()}`
   try {
     await connection.beginTransaction()
     for (const item of inspections) {
-      const inspectionId = `insp-${randomUUID()}`
+      const inspectionId = `${floorInspectionId}-${createdIds.length + 1}`
       await connection.query(
         `INSERT INTO inspections
         (id, building_id, floor_id, trap_id, technician_id, inspection_date, inspection_time, poison_type, poison_brand, treatment_status, cleaning_status, bait_condition, rodent_activity, observations, next_inspection_date, before_photo, after_photo, status)
