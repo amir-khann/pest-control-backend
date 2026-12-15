@@ -476,6 +476,39 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/inspections/floor': {
+      post: {
+        tags: ['Inspections'],
+        summary: 'Submit inspection results for every device on a floor atomically',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['buildingId', 'floorId', 'inspectionDate', 'inspections'],
+                properties: {
+                  buildingId: { type: 'string' },
+                  floorId: { type: 'string' },
+                  inspectionDate: { type: 'string', format: 'date' },
+                  inspectionTime: { type: 'string' },
+                  poisonType: { type: 'string' },
+                  poisonBrand: { type: 'string' },
+                  nextInspectionDate: { type: 'string', format: 'date' },
+                  status: { type: 'string', enum: ['Draft', 'Submitted'] },
+                  inspections: { type: 'array', items: { $ref: '#/components/schemas/GenericObject' } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: { description: 'Inspection records created for all floor devices' },
+          400: { description: 'Floor inspection is incomplete or invalid' },
+        },
+      },
+    },
     '/api/tasks': {
       get: {
         tags: ['Tasks'],

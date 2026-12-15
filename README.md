@@ -9,9 +9,14 @@ cd backend
 npm install
 cp .env.example .env
 npm run db:setup
-npm run db:seed
 npm run dev
 ```
+
+## Digital City inventory reset
+
+To replace the operational data with the inventory from the Digital City workbook, run `npm run db:seed -- --reset`. This **deletes all existing inspections, tasks, floor plans, locations, devices, and location assignments** before rebuilding the workbook inventory. It preserves existing user accounts and passwords; it does not create users. The reset reassigns admin, technician, and client roles to the new Digital City locations. Device IDs are regenerated, so previously printed QR labels must be replaced.
+
+The reset is transactional and requires the explicit `--reset` confirmation flag. The source inventory contains 33 buildings, 88 floors, and 943 devices.
 
 Default API URL: `http://localhost:5050`
 

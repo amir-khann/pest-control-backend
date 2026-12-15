@@ -1,4 +1,5 @@
 import express from 'express'
+import { randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { database } from '../config/database.js'
 import { authenticate, authorize, signToken } from '../middleware/auth.js'
@@ -733,6 +734,95 @@ apiRouter.post('/inspections', authorize('admin', 'technician'), async (req, res
   )
 
   res.status(201).json(mapInspection(rows[0]))
+})
+
+apiRouter.post('/inspections/floor', authorize('admin', 'technician'), async (req, res) => {
+  const { buildingId, floorId, inspectionDate, inspectionTime, poisonType, poisonBrand, nextInspectionDate, beforePhoto, afterPhoto, status = 'Submitted', inspections } = req.body
+  const treatmentStatuses = ['Completed', 'Pending', 'Not Required']
+  const cleaningStatuses = ['Cleaned', 'Not Cleaned']
+  const baitConditions = ['Good', 'Consumed', 'Damaged', 'Expired']
+  const activityLevels = ['Yes', 'No', 'Low', 'Moderate', 'High']
+
+  if (!buildingId || !floorId || !inspectionDate || !Array.isArray(inspections) || !inspections.length) {
+    return res.status(400).json({ message: 'Building, floor, inspection date, and device results are required.' })
+  }
+  if (inspections.length > 500) return res.status(400).json({ message: 'A floor inspection cannot include more than 500 devices.' })
+  if (!['Draft', 'Submitted'].includes(status)) return res.status(400).json({ message: 'Invalid inspection status.' })
+
+  const [floorRows] = await database.query('SELECT id FROM floors WHERE id = ? AND building_id = ? LIMIT 1', [floorId, buildingId])
+  if (!floorRows.length) return res.status(400).json({ message: 'The selected floor does not belong to this building.' })
+
+  const [deviceRows] = await database.query('SELECT id FROM traps WHERE building_id = ? AND floor_id = ? ORDER BY id', [buildingId, floorId])
+  const expectedDeviceIds = new Set(deviceRows.map((row) => row.id))
+  const submittedDeviceIds = inspections.map((item) => item?.rbsId)
+  if (!expectedDeviceIds.size) return res.status(400).json({ message: 'No installed devices were found on this floor.' })
+  if (submittedDeviceIds.some((id) => !id) || new Set(submittedDeviceIds).size !== submittedDeviceIds.length) {
+    return res.status(400).json({ message: 'Each device must have exactly one inspection result.' })
+  }
+  if (submittedDeviceIds.length !== expectedDeviceIds.size || submittedDeviceIds.some((id) => !expectedDeviceIds.has(id))) {
+    return res.status(400).json({ message: 'Floor inspection must include every installed device on the selected floor.' })
+  }
+
+  for (const item of inspections) {
+    if (!treatmentStatuses.includes(item.treatmentStatus) || !cleaningStatuses.includes(item.cleaningStatus) || !baitConditions.includes(item.baitCondition) || !activityLevels.includes(item.rodentActivity)) {
+      return res.status(400).json({ message: `Inspection details are incomplete or invalid for device ${item.rbsId}.` })
+    }
+    if (['Completed', 'Pending'].includes(item.treatmentStatus) && !poisonType) {
+      return res.status(400).json({ message: 'Poison type is required when treatment is performed.' })
+    }
+  }
+
+  const technicianId = req.user.id
+  const connection = await database.getConnection()
+  const createdIds = []
+  try {
+    await connection.beginTransaction()
+    for (const item of inspections) {
+      const inspectionId = `insp-${randomUUID()}`
+      await connection.query(
+        `INSERT INTO inspections
+        (id, building_id, floor_id, trap_id, technician_id, inspection_date, inspection_time, poison_type, poison_brand, treatment_status, cleaning_status, bait_condition, rodent_activity, observations, next_inspection_date, before_photo, after_photo, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          inspectionId,
+          buildingId,
+          floorId,
+          item.rbsId,
+          technicianId,
+          inspectionDate,
+          inspectionTime || null,
+          poisonType || null,
+          poisonBrand || null,
+          item.treatmentStatus,
+          item.cleaningStatus,
+          item.baitCondition,
+          item.rodentActivity,
+          item.observations || null,
+          nextInspectionDate || null,
+          item.beforePhoto || beforePhoto || null,
+          item.afterPhoto || afterPhoto || null,
+          status,
+        ],
+      )
+      createdIds.push(inspectionId)
+    }
+    await connection.commit()
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
+
+  const [rows] = await database.query(
+    `SELECT i.*, u.full_name AS technician_name
+     FROM inspections i
+     LEFT JOIN users u ON u.id = i.technician_id
+     WHERE i.id IN (${placeholders(createdIds)})
+     ORDER BY i.created_at DESC`,
+    createdIds,
+  )
+  res.status(201).json({ inspections: rows.map(mapInspection) })
 })
 
 apiRouter.patch('/inspections/:id', authorize('admin', 'technician'), async (req, res) => {
