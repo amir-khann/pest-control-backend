@@ -22,7 +22,7 @@ test('floor inspections persist a shared group and client records are scoped to 
   database.query = async (sql, params) => {
     if (sql.startsWith('SELECT id FROM floors')) return [[{ id: 'floor-1' }]]
     if (sql.startsWith('SELECT id FROM traps')) return [[{ id: 'device-1' }, { id: 'device-2' }]]
-    if (sql.includes('WHERE i.id IN')) return [inserted.map((row) => ({ id: row[0], building_id: row[1], floor_id: row[2], trap_id: row[3], technician_id: row[4], technician_name: 'Technician', status: row[17] }))]
+    if (sql.includes('WHERE i.id IN')) return [inserted.filter((row) => params.includes(row[0])).map((row) => ({ id: row[0], building_id: row[1], floor_id: row[2], trap_id: row[3], technician_id: row[4], technician_name: 'Technician', status: row[17] }))]
     if (sql.includes('FROM inspections i')) { listQuery = { sql, params }; return [[{ id: inserted[0][0], building_id: 'building-1', floor_id: 'floor-1', trap_id: 'device-1', status: 'Submitted' }]] }
     throw new Error(`Unexpected query: ${sql}`)
   }
@@ -51,9 +51,14 @@ test('floor inspections persist a shared group and client records are scoped to 
     assert.match(listQuery.sql, /i\.building_id IN/)
     assert.deepEqual(listQuery.params, ['building-1'])
 
-    assert.equal((await post({ ...payload, inspections: payload.inspections.slice(0, 1) })).status, 400)
+    const partialResponse = await post({ ...payload, inspections: payload.inspections.slice(0, 1) })
+    assert.equal(partialResponse.status, 201)
+    const partial = await partialResponse.json()
+    assert.equal(partial.inspections.length, 1)
+
+    assert.equal((await post({ ...payload, inspections: [{ rbsId: 'outside-device', ...result }] })).status, 400)
     assert.equal((await post(payload, client)).status, 403)
-    assert.equal(inserted.length, 2)
+    assert.equal(inserted.length, 3)
   } finally {
     database.query = originalQuery
     database.getConnection = originalGetConnection

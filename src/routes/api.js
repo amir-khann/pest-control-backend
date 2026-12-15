@@ -768,8 +768,8 @@ apiRouter.post('/inspections/floor', authorize('admin', 'technician'), async (re
   if (submittedDeviceIds.some((id) => !id) || new Set(submittedDeviceIds).size !== submittedDeviceIds.length) {
     return res.status(400).json({ message: 'Each device must have exactly one inspection result.' })
   }
-  if (submittedDeviceIds.length !== expectedDeviceIds.size || submittedDeviceIds.some((id) => !expectedDeviceIds.has(id))) {
-    return res.status(400).json({ message: 'Floor inspection must include every installed device on the selected floor.' })
+  if (submittedDeviceIds.some((id) => !expectedDeviceIds.has(id))) {
+    return res.status(400).json({ message: 'Every inspected device must belong to the selected building and floor.' })
   }
 
   for (const item of inspections) {
